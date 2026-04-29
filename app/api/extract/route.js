@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import PDFParser from 'pdf2json';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import connectDB from '@/config/database';
 import Analysis from '@/models/Analysis';
 import { diffSkills, keywordRecall, hybridScore } from '@/lib/atsScoring';
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+import { generateJSON } from '@/lib/llm';
 
 const parsePDF = async (buffer) => {
   return new Promise((resolve, reject) => {
@@ -140,16 +138,7 @@ export async function POST(req) {
       ? matchPrompt(resumeText, finalJdText)
       : generalPrompt(resumeText);
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-      },
-    });
-    const result = await model.generateContent(prompt);
-    const jsonString = result.response.text().replace(/```json|```/g, "").trim();
-    const raw = JSON.parse(jsonString);
+    const raw = await generateJSON(prompt, { temperature: 0.1 });
 
     const resumeSkills = raw?.extracted?.resume?.skills || [];
     const requiredSkills = raw?.extracted?.jd?.requiredSkills || [];

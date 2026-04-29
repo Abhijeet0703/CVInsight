@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/authOptions';
 import connectDB from '@/config/database';
 import Roadmap from '@/models/Roadmap';
 import Analysis from '@/models/Analysis';
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+import { generateJSON } from '@/lib/llm';
 
 const buildPrompt = (skills, role) => `
 You are a senior technical mentor for Indian engineering students preparing for placements.
@@ -67,12 +65,7 @@ export async function POST(req) {
       return NextResponse.json({ data: cached, cached: true });
     }
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash",
-      generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
-    });
-    const result = await model.generateContent(buildPrompt(skills, roleClean));
-    const json = JSON.parse(result.response.text().replace(/```json|```/g, "").trim());
+    const json = await generateJSON(buildPrompt(skills, roleClean), { temperature: 0.3 });
 
     const saved = await Roadmap.create({
       cacheKey,
