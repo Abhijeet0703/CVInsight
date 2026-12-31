@@ -6,13 +6,15 @@ import connectDB from '@/config/database';
 import Roadmap from '@/models/Roadmap';
 import Analysis from '@/models/Analysis';
 import { generateJSON } from '@/lib/llm';
+import { validateLLMResponse, RoadmapResponseSchema } from '@/lib/validation';
+import { checkRateLimit, rateLimitHeaders } from '@/lib/rateLimit';
 
 const buildPrompt = (skills, role) => `
 You are a senior technical mentor for Indian engineering students preparing for placements.
 Generate a 4-week, week-by-week learning plan that closes these specific skill gaps.
 
-MISSING SKILLS: ${skills.join(", ")}
-TARGET ROLE: ${role || "Software Engineer"}
+MISSING SKILLS: ${skills.join(', ')}
+TARGET ROLE: ${role || 'Software Engineer'}
 
 Rules:
 - Exactly 4 weeks. Each week focuses on a coherent subset of the skills (group related ones).
@@ -39,24 +41,33 @@ Return STRICT JSON in this shape:
 export async function POST(req) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    // Rate limit: 5 roadmap generations per minute.
+    const rl = checkRateLimit(`roadmap:${session.user.id}`, { windowMs: 60_000, max: 5 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many requests. Please wait.' },
+        { status: 429, headers: rateLimitHeaders(rl) }
+      );
+    }
 
     const { analysisId, role } = await req.json();
-    if (!analysisId) return NextResponse.json({ error: "analysisId required" }, { status: 400 });
+    if (!analysisId) return NextResponse.json({ error: 'analysisId required' }, { status: 400 });
 
     await connectDB();
     const analysis = await Analysis.findOne({ _id: analysisId, userId: session.user.id });
-    if (!analysis) return NextResponse.json({ error: "Analysis not found" }, { status: 404 });
+    if (!analysis) return NextResponse.json({ error: 'Analysis not found' }, { status: 404 });
 
     const skills = (analysis.missingSkills || []).slice(0, 12);
     if (skills.length === 0) {
-      return NextResponse.json({ error: "No missing skills to plan around" }, { status: 400 });
+      return NextResponse.json({ error: 'No missing skills to plan around' }, { status: 400 });
     }
 
-    const roleClean = (role || "").trim() || "Software Engineer";
+    const roleClean = (role || '').trim() || 'Software Engineer';
     const cacheKey = crypto
       .createHash('sha256')
-      .update([...skills].sort().join("|") + "::" + roleClean.toLowerCase())
+      .update([...skills].sort().join('|') + '::' + roleClean.toLowerCase())
       .digest('hex')
       .slice(0, 32);
 
@@ -65,21 +76,28 @@ export async function POST(req) {
       return NextResponse.json({ data: cached, cached: true });
     }
 
-    const json = await generateJSON(buildPrompt(skills, roleClean), { temperature: 0.3 });
+    const rawJSON = await generateJSON(buildPrompt(skills, roleClean), { temperature: 0.3 });
+
+    // ── Zod validation ──
+    const validated = validateLLMResponse(rawJSON, RoadmapResponseSchema);
+    if (!validated.success) {
+      console.error('Roadmap validation failed:', validated.error);
+      return NextResponse.json({ error: 'AI returned an unexpected roadmap format' }, { status: 502 });
+    }
 
     const saved = await Roadmap.create({
       cacheKey,
       missingSkills: skills,
       role: roleClean,
-      weeks: json.weeks || [],
+      weeks: validated.data.weeks,
     });
 
     return NextResponse.json({ data: saved, cached: false });
   } catch (error) {
-    console.error("roadmap error:", error);
+    console.error('roadmap error:', error);
     if (error?.status === 429) {
-      return NextResponse.json({ error: "Rate limited. Try again in a minute." }, { status: 429 });
+      return NextResponse.json({ error: 'Rate limited. Try again in a minute.' }, { status: 429 });
     }
-    return NextResponse.json({ error: "Failed to generate roadmap" }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to generate roadmap' }, { status: 500 });
   }
 }

@@ -82,7 +82,7 @@ export default function AdminPanel() {
       <div className="mt-10 bg-white p-6 shadow-sm border rounded-lg">
         <h2 className="text-xl font-bold mb-2 text-gray-900">Embed Student Experiences</h2>
         <p className="text-sm text-gray-600 mb-4">
-          Generate vector embeddings for every company's student experience text. Required for the "Similar Profiles" RAG feature. Idempotent — re-running skips already-embedded docs.
+          Generate vector embeddings for every company&apos;s student experience text. Required for the &quot;Similar Profiles&quot; RAG feature. Idempotent — re-running skips already-embedded docs.
         </p>
         <button
           onClick={handleEmbed}
