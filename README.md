@@ -35,7 +35,7 @@ Built on Next.js 16, MongoDB, Zod runtime validation, and a pluggable LLM/embedd
 * **File Size Guards** — 10 MB limit on PDF uploads, 5 MB on CSV ingestion.
 * **Secure Auth** — Google OAuth via NextAuth, plus HMAC-signed cookie-based admin gate with `httpOnly`, `secure`, and `sameSite` flags.
 * **Test Suite** — Vitest unit tests for scoring logic and Zod validation schemas (34 tests).
-* **CI/CD** — GitHub Actions pipeline: lint → test → build on every push/PR, multi-Node matrix (18, 20).
+* **CI/CD** — GitHub Actions pipeline: lint → test → build on every push/PR, multi-Node matrix (20, 22).
 * **Docker** — Multi-stage Dockerfile + docker-compose with MongoDB. One `docker compose up` to run everything.
 
 ---
@@ -91,7 +91,7 @@ PDF resume + JD/company
 ## Getting Started
 
 ### Prerequisites
-* Node.js 18+
+* Node.js 20+
 * MongoDB connection string (Atlas or local)
 * Google OAuth credentials
 * **Either** a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) **or** [Ollama](https://ollama.com) running locally
